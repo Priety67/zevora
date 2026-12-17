@@ -163,9 +163,10 @@ export default function Checkout() {
         config: {
           display: {
             blocks: {
-              upi: { name: "UPI & Scan QR", instruments: [{ method: "upi" }] },
+              upi_qr: { name: "Scan UPI QR", instruments: [{ method: "upi", flows: ["qr"] }] },
+              upi_apps: { name: "UPI Apps & ID", instruments: [{ method: "upi", flows: ["intent", "collect"] }] },
             },
-            sequence: ["block.upi", "card", "netbanking", "wallet", "emi"],
+            sequence: ["block.upi_qr", "block.upi_apps", "card", "netbanking", "wallet", "emi"],
             preferences: { show_default_blocks: true },
           },
         },
