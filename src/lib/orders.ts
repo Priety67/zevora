@@ -1,0 +1,14 @@
+export const FLOW = ["confirmed", "processing", "packed", "shipped", "in_transit", "out_for_delivery", "delivered"];
+export const ALL_STATUSES = [...FLOW, "cancelled", "returned"];
+export const STATUS_LABEL: Record<string, string> = { confirmed: "Order confirmed", processing: "Processing", packed: "Packed", shipped: "Shipped", in_transit: "In transit", out_for_delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled", returned: "Returned" };
+export type OrderRow = { id: string; order_no: string; user_id: string; status: string; payment_status: string; customer_name: string | null; phone: string | null; email: string | null; address: Record<string, string>; subtotal: number; discount: number; delivery_fee: number; total: number; courier: string | null; awb: string | null; tracking_url: string | null; expected_delivery: string | null; is_test: boolean; created_at: string; updated_at: string };
+export type ItemRow = { id: string; product_name: string; size: string | null; color: string | null; qty: number; price: number };
+export type EventRow = { id: string; status: string; location: string | null; note: string | null; customer_visible: boolean; created_at: string };
+export const IST = (iso: string) => new Date(new Date(iso).getTime() + 5.5 * 3600e3).toISOString().slice(0, 10);
+export const fmtDate = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+export const money = (n: number | string) => "Rs. " + Number(n).toLocaleString("en-IN");
+export const chipClass = (s: string) => s === "delivered" ? "bg-emerald-100 text-emerald-800" : s === "cancelled" || s === "returned" ? "bg-red-100 text-red-800" : ["shipped", "in_transit", "out_for_delivery"].includes(s) ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800";
+export const dayStart = (ymd: string) => new Date(`${ymd}T00:00:00+05:30`).toISOString();
+export const dayEnd = (ymd: string) => new Date(`${ymd}T23:59:59.999+05:30`).toISOString();
+export const addDays = (ymd: string, n: number) => { const d = new Date(`${ymd}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const isYmd = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);

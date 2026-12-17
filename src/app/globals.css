@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root { --season: 86 130 186; --season-soft: 226 236 247; }
+html { scroll-behavior: smooth; }
+body { @apply bg-fog font-body text-ink antialiased; overflow-x: hidden; }
+:focus-visible { outline: 2px solid rgb(var(--season)); outline-offset: 3px; }
+.season-shift { transition: background-color .8s ease, color .8s ease; }
+.field { @apply w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-sm outline-none focus:border-ink; }
+.btn { @apply inline-flex items-center justify-center rounded-full bg-ink px-7 py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40; }
+.btn-ghost { @apply inline-flex items-center justify-center rounded-full border border-ink/20 px-7 py-3 text-sm font-medium transition hover:bg-ink hover:text-white; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee { animation: marquee 28s linear infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* reCAPTCHA badge is hidden; the required notice is shown under the login and register forms */
+.grecaptcha-badge { visibility: hidden; }
