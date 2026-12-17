@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Product, Banner } from "./data";
+import { products as fallbackProducts, type Product, type Banner } from "./data";
 
 type Row = {
   slug: string; name: string; sku: string | null; description: string | null; category_name: string | null;
@@ -11,14 +11,14 @@ type Row = {
 // Reads published products straight from Supabase (public read, protected by RLS). Never cached, so admin changes show at once.
 export async function fetchProducts(): Promise<Product[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return [];
+  if (!url || !key) return fallbackProducts;
   try {
     const sb = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" }) },
     });
     const { data, error } = await sb.from("products").select("*, product_variants(size,color_name,color_hex,stock)").eq("published", true).order("created_at", { ascending: false });
-    if (error || !data) return [];
+    if (error || !data || data.length === 0) return fallbackProducts;
     return (data as unknown as Row[]).map((r) => {
       const v = r.product_variants ?? [];
       const sizes = Array.from(new Set(v.map((x) => x.size)));

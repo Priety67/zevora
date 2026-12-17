@@ -30,11 +30,12 @@ export default function BottomNav() {
               <li key={t.href} className="flex-1">
                 <Link
                   href={t.href}
+                  prefetch={true}
                   aria-current={active ? "page" : undefined}
-                  className="flex flex-col items-center justify-center gap-1 py-0.5"
+                  className="flex touch-manipulation select-none flex-col items-center justify-center gap-1 py-0.5 active:scale-95 transition-transform duration-100"
                 >
                   <span
-                    className={`relative flex h-9 w-14 items-center justify-center rounded-full transition-all duration-300 ${
+                    className={`relative flex h-9 w-14 items-center justify-center rounded-full transition-colors duration-150 ${
                       active ? "bg-ink text-white shadow-sm" : "text-ink/55 hover:text-ink/80"
                     }`}
                   >
