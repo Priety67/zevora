@@ -1,7 +1,18 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { CheckCircle2, CreditCard, Frown, Loader2, Lock, RotateCcw, ShieldCheck, Tag, X } from "lucide-react";
+import {
+  CheckCircle2,
+  CreditCard,
+  Frown,
+  Loader2,
+  Lock,
+  QrCode,
+  RotateCcw,
+  ShieldCheck,
+  Tag,
+  X,
+} from "lucide-react";
 import { inr } from "@/lib/data";
 import { useTotals } from "@/lib/totals";
 import { useStore } from "@/lib/store";
@@ -9,20 +20,61 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 
 const fields = [
   ["name", "Full name"],
-  ["phone", "Mobile number"],
+  ["phone", "Mobile number (10 digits)"],
   ["house", "House or flat number"],
   ["street", "Street"],
   ["area", "Area"],
   ["landmark", "Landmark"],
   ["city", "City"],
-  ["state", "State"],
+  ["state", "State / UT"],
   ["pin", "PIN code"],
   ["country", "Country"],
 ] as const;
 
+const INDIA_STATES_UTS = [
+  "Andaman and Nicobar Islands",
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chandigarh",
+  "Chhattisgarh",
+  "Dadra and Nagar Haveli and Daman and Diu",
+  "Delhi",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jammu and Kashmir",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Ladakh",
+  "Lakshadweep",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Puducherry",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+];
+
 function playSuccessSound() {
   try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
     const now = ctx.currentTime;
@@ -46,11 +98,14 @@ export default function Checkout() {
   const t = useTotals();
   const { clear } = useStore();
   const [f, setF] = useState<Record<string, string>>({ country: "India" });
+  const [stateOpen, setStateOpen] = useState(false);
   const [geo, setGeo] = useState<{ lat: number; lng: number } | null>(null);
   const [err, setErr] = useState("");
   const [payErr, setPayErr] = useState("");
   const [cancelled, setCancelled] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrSession, setQrSession] = useState<{ qr_id: string; image_url: string } | null>(null);
   const [confirmedOrderNo, setConfirmedOrderNo] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
 
@@ -67,6 +122,22 @@ export default function Checkout() {
   }, []);
 
   const finalTotal = Math.max(1, t.total - (appliedCoupon?.discount ?? 0));
+
+  const validateAddress = () => {
+    if (!f.name?.trim() || !f.house?.trim() || !f.city?.trim() || !f.state?.trim()) {
+      setPayErr("Please fill in Full name, House/flat, City, and State.");
+      return false;
+    }
+    if (!/^\d{10}$/.test(f.phone ?? "")) {
+      setPayErr("Please enter a valid 10-digit mobile number.");
+      return false;
+    }
+    if (!/^\d{6}$/.test(f.pin ?? "")) {
+      setPayErr("Please enter a valid 6-digit PIN code.");
+      return false;
+    }
+    return true;
+  };
 
   const locate = () => {
     setErr("");
@@ -112,13 +183,77 @@ export default function Checkout() {
     setCouponMsg(`Applied ${data.code}: -${inr(discount)}`);
   };
 
+  const pollQrPayment = useCallback(
+    async (qrId: string) => {
+      try {
+        const res = await fetch("/api/checkout/razorpay/qr", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            qr_id: qrId,
+            address: f,
+            subtotal: t.sub,
+            discount: appliedCoupon?.discount ?? 0,
+            delivery_fee: t.fee,
+            total: finalTotal,
+            items: t.lines.map((l) => ({
+              product_name: l.p.name,
+              size: l.size,
+              color: l.color,
+              qty: l.qty,
+              price: l.p.price,
+            })),
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.paid) {
+          playSuccessSound();
+          setQrSession(null);
+          setConfirmedOrderNo(data.order_no || qrId);
+          clear();
+        }
+      } catch {}
+    },
+    [f, t.sub, t.fee, t.lines, appliedCoupon?.discount, finalTotal, clear]
+  );
+
+  useEffect(() => {
+    if (!qrSession?.qr_id || confirmedOrderNo) return;
+    const id = setInterval(() => {
+      pollQrPayment(qrSession.qr_id);
+    }, 3500);
+    return () => clearInterval(id);
+  }, [qrSession?.qr_id, confirmedOrderNo, pollQrPayment]);
+
+  const generateDynamicQr = async () => {
+    setPayErr("");
+    setCancelled(false);
+    if (!validateAddress()) return;
+    setQrLoading(true);
+    try {
+      const res = await fetch("/api/checkout/razorpay/qr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: finalTotal, name: f.name, phone: f.phone }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPayErr(data.error || "Could not generate Dynamic UPI QR.");
+        return;
+      }
+      setQrSession({ qr_id: data.qr_id, image_url: data.image_url });
+    } catch {
+      setPayErr("Network error while generating QR code.");
+    } finally {
+      setQrLoading(false);
+    }
+  };
+
   const startRazorpay = async () => {
     setPayErr("");
     setCancelled(false);
-    if (!f.name?.trim() || !f.phone?.trim() || !f.house?.trim() || !f.city?.trim() || !f.pin?.trim()) {
-      setPayErr("Please fill in Full name, Mobile number, House/flat, City, and PIN code.");
-      return;
-    }
+    setQrSession(null);
+    if (!validateAddress()) return;
     setLoading(true);
     try {
       const res = await fetch("/api/checkout/razorpay/create", {
@@ -160,16 +295,6 @@ export default function Checkout() {
         order_id: data.order_id,
         prefill: { name: f.name, contact: f.phone },
         method: { upi: true, card: true, netbanking: true, wallet: true, emi: true, paylater: true },
-        config: {
-          display: {
-            blocks: {
-              upi_qr: { name: "Scan UPI QR", instruments: [{ method: "upi", flows: ["qr"] }] },
-              upi_apps: { name: "UPI Apps & ID", instruments: [{ method: "upi", flows: ["intent", "collect"] }] },
-            },
-            sequence: ["block.upi_qr", "block.upi_apps", "card", "netbanking", "wallet", "emi"],
-            preferences: { show_default_blocks: true },
-          },
-        },
         modal: {
           ondismiss: () => {
             setLoading(false);
@@ -292,6 +417,15 @@ export default function Checkout() {
     );
   }
 
+  const stateQuery = (f.state ?? "").trim().toLowerCase();
+  const matchedStates = stateQuery
+    ? INDIA_STATES_UTS.filter((s) => s.toLowerCase().startsWith(stateQuery)).concat(
+        INDIA_STATES_UTS.filter(
+          (s) => !s.toLowerCase().startsWith(stateQuery) && s.toLowerCase().includes(stateQuery)
+        )
+      )
+    : INDIA_STATES_UTS;
+
   return (
     <section className="mx-auto grid max-w-6xl gap-10 px-4 py-10 md:grid-cols-[1fr_380px] md:px-8">
       <div>
@@ -319,16 +453,95 @@ export default function Checkout() {
         </div>
 
         <div className="mt-4 grid gap-3 rounded-3xl bg-white p-6 md:grid-cols-2">
-          {fields.map(([k, l]) => (
-            <label key={k} className="text-sm">
-              <span className="mb-1 block">{l}</span>
-              <input
-                className="field"
-                value={f[k] ?? ""}
-                onChange={(e) => setF({ ...f, [k]: e.target.value })}
-              />
-            </label>
-          ))}
+          {fields.map(([k, l]) => {
+            if (k === "phone") {
+              return (
+                <label key={k} className="text-sm">
+                  <span className="mb-1 block">{l}</span>
+                  <input
+                    className="field"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[0-9]{10}"
+                    placeholder="10-digit mobile number"
+                    value={f.phone ?? ""}
+                    onChange={(e) =>
+                      setF({ ...f, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })
+                    }
+                  />
+                </label>
+              );
+            }
+            if (k === "pin") {
+              return (
+                <label key={k} className="text-sm">
+                  <span className="mb-1 block">{l}</span>
+                  <input
+                    className="field"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={6}
+                    pattern="[0-9]{6}"
+                    placeholder="6-digit PIN"
+                    value={f.pin ?? ""}
+                    onChange={(e) =>
+                      setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })
+                    }
+                  />
+                </label>
+              );
+            }
+            if (k === "state") {
+              return (
+                <div key={k} className="relative text-sm">
+                  <label className="block">
+                    <span className="mb-1 block">{l}</span>
+                    <input
+                      className="field"
+                      placeholder="Type or select State / UT"
+                      value={f.state ?? ""}
+                      onFocus={() => setStateOpen(true)}
+                      onBlur={() => setTimeout(() => setStateOpen(false), 180)}
+                      onChange={(e) => {
+                        setF({ ...f, state: e.target.value });
+                        setStateOpen(true);
+                      }}
+                    />
+                  </label>
+                  {stateOpen && matchedStates.length > 0 && (
+                    <ul className="absolute left-0 right-0 top-[72px] z-30 max-h-52 overflow-y-auto rounded-2xl border border-ink/15 bg-white py-1 shadow-lg">
+                      {matchedStates.map((st) => (
+                        <li key={st}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setF({ ...f, state: st });
+                              setStateOpen(false);
+                            }}
+                            className="w-full px-4 py-2 text-left text-sm hover:bg-fog"
+                          >
+                            {st}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            }
+            return (
+              <label key={k} className="text-sm">
+                <span className="mb-1 block">{l}</span>
+                <input
+                  className="field"
+                  value={f[k] ?? ""}
+                  onChange={(e) => setF({ ...f, [k]: e.target.value })}
+                />
+              </label>
+            );
+          })}
         </div>
       </div>
 
@@ -414,7 +627,7 @@ export default function Checkout() {
             </div>
           </div>
         ) : (
-          <div className="mt-6">
+          <div className="mt-6 space-y-2.5">
             <button
               className="btn w-full gap-2"
               onClick={startRazorpay}
@@ -431,12 +644,56 @@ export default function Checkout() {
                 ? "Opening Razorpay..."
                 : `Pay ${inr(finalTotal)}`}
             </button>
-            <div className="mt-3 flex flex-wrap justify-center gap-1.5 text-[11px] font-medium text-ink/60">
+
+            <button
+              type="button"
+              onClick={generateDynamicQr}
+              disabled={qrLoading || loggedIn === null}
+              className="btn-ghost w-full gap-2"
+            >
+              {qrLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <QrCode className="h-4 w-4" />
+              )}
+              {qrLoading ? "Generating QR..." : "Show Dynamic UPI QR"}
+            </button>
+
+            {qrSession && (
+              <div className="mt-3 rounded-2xl border border-ink/15 bg-fog/60 p-4 text-center">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span>Scan &amp; Pay {inr(finalTotal)}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQrSession(null);
+                      setCancelled(true);
+                    }}
+                    className="text-ink/50 hover:text-ink"
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="mt-3 flex justify-center rounded-2xl bg-white p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={qrSession.image_url}
+                    alt="Razorpay Dynamic UPI QR"
+                    className="h-52 w-52 rounded-lg object-contain"
+                  />
+                </div>
+                <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-ink/60">
+                  <Loader2 className="h-3 w-3 animate-spin" /> Waiting for UPI payment confirmation...
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-center gap-1.5 pt-1 text-[11px] font-medium text-ink/60">
               {["UPI QR", "Cards", "Netbanking", "Wallets", "EMI"].map((m) => (
                 <span key={m} className="rounded-lg border border-ink/10 bg-fog/60 px-2 py-0.5">{m}</span>
               ))}
             </div>
-            <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink/55">
+            <div className="flex items-center justify-center gap-1.5 pt-1 text-xs text-ink/55">
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
               <span>100% Secure Payments by Razorpay</span>
             </div>
