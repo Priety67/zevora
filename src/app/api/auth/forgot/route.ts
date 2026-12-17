@@ -7,11 +7,15 @@ const out = (error: string, status = 400) => NextResponse.json({ error }, { stat
 export async function POST(req: Request) {
   let b: { email?: string; token?: string };
   try { b = await req.json(); } catch { return out("Bad request."); }
-  if (!b.email) return out("Email is required.");
+  const email = (b.email ?? "").trim().toLowerCase();
+  if (!email) return out("Email is required.");
   const v = await verifyRecaptcha(b.token, "RECOVER", clientIp(req), req.headers.get("user-agent") ?? undefined);
   if (!v.ok) return out(v.reason ?? "Security check failed.", 403);
-  const origin = req.headers.get("origin") ?? brand.site;
-  const { error } = await supabaseServer().auth.resetPasswordForEmail(b.email.trim(), { redirectTo: `${origin}/auth/callback?next=/account` });
+  const origin =
+    req.headers.get("origin")?.trim() ||
+    (process.env.NEXT_PUBLIC_SITE_URL?.trim() ?? brand.site);
+  const redirectTo = `${origin.replace(/\/$/, "")}/auth/callback?next=/account`;
+  const { error } = await supabaseServer().auth.resetPasswordForEmail(email, { redirectTo });
   if (error) return out(error.message, 400);
   return NextResponse.json({ ok: true });
 }
