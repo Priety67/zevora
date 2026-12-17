@@ -20,11 +20,25 @@ const fields = [
   ["country", "Country"],
 ] as const;
 
+type OrderItemSnap = {
+  product_name: string;
+  size?: string;
+  color?: string;
+  qty: number;
+  price: number;
+};
+
 type PaymentSession = {
   order_id: string;
   payable_amount: number;
   upi_intent: string;
   qr_url: string;
+  address?: Record<string, string>;
+  subtotal?: number;
+  discount?: number;
+  delivery_fee?: number;
+  total?: number;
+  items?: OrderItemSnap[];
 };
 
 export default function Checkout() {
@@ -105,13 +119,33 @@ export default function Checkout() {
   };
 
   const verifyOrder = useCallback(
-    async (orderId: string) => {
+    async (sess: PaymentSession) => {
       try {
-        const res = await fetch(`/api/checkout/famgateway/verify?order_id=${encodeURIComponent(orderId)}`);
+        const res = await fetch("/api/checkout/famgateway/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: sess.order_id,
+            address: sess.address ?? f,
+            subtotal: sess.subtotal ?? t.sub,
+            discount: sess.discount ?? (appliedCoupon?.discount ?? 0),
+            delivery_fee: sess.delivery_fee ?? t.fee,
+            total: sess.total ?? finalTotal,
+            items:
+              sess.items ??
+              t.lines.map((l) => ({
+                product_name: l.p.name,
+                size: l.size,
+                color: l.color,
+                qty: l.qty,
+                price: l.p.price,
+              })),
+          }),
+        });
         const data = await res.json();
         if (res.ok && data.paid) {
           sessionStorage.removeItem("zv-fg-order");
-          setConfirmedOrderId(orderId);
+          setConfirmedOrderId(data.order_no || sess.order_id);
           setSession(null);
           clear();
           return true;
@@ -119,7 +153,7 @@ export default function Checkout() {
       } catch {}
       return false;
     },
-    [clear]
+    [clear, f, t.sub, t.fee, t.lines, appliedCoupon?.discount, finalTotal]
   );
 
   // Resume verification if redirected back from FamGateway
@@ -130,7 +164,7 @@ export default function Checkout() {
         const parsed = JSON.parse(saved) as PaymentSession;
         if (parsed?.order_id) {
           setSession(parsed);
-          verifyOrder(parsed.order_id);
+          verifyOrder(parsed);
         }
       }
     } catch {}
@@ -140,10 +174,10 @@ export default function Checkout() {
   useEffect(() => {
     if (!session?.order_id || confirmedOrderId) return;
     const id = setInterval(() => {
-      verifyOrder(session.order_id);
+      verifyOrder(session);
     }, 4000);
     return () => clearInterval(id);
-  }, [session?.order_id, confirmedOrderId, verifyOrder]);
+  }, [session, confirmedOrderId, verifyOrder]);
 
   const startPayment = async () => {
     setPayErr("");
@@ -188,6 +222,18 @@ export default function Checkout() {
         payable_amount: data.payable_amount ?? finalTotal,
         upi_intent: data.upi_intent ?? "",
         qr_url: data.qr_url ?? "",
+        address: f,
+        subtotal: t.sub,
+        discount: appliedCoupon?.discount ?? 0,
+        delivery_fee: t.fee,
+        total: finalTotal,
+        items: t.lines.map((l) => ({
+          product_name: l.p.name,
+          size: l.size,
+          color: l.color,
+          qty: l.qty,
+          price: l.p.price,
+        })),
       };
       sessionStorage.setItem("zv-fg-order", JSON.stringify(nextSession));
       setSession(nextSession);
@@ -385,8 +431,8 @@ export default function Checkout() {
               </div>
             )}
 
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-ink/55">
-              <Loader2 className="h-3 w-3 animate-spin" /> Waiting for automatic UPI confirmation...
+            <p className="mt-3 text-center text-[11px] text-ink/55">
+              Payment status is checked automatically.
             </p>
           </div>
         )}
