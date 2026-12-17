@@ -11,6 +11,7 @@ type CreateBody = {
   amount?: number;
   lines?: CartLine[];
   address?: Record<string, string>;
+  couponCode?: string;
 };
 
 export async function POST(req: Request) {
@@ -58,7 +59,24 @@ export async function POST(req: Request) {
     const sub = matched.reduce((sum, x) => sum + x.p.price * x.qty, 0);
     if (sub > 0) {
       const fee = calcDeliveryFee(matched, sub, brand.delivery);
-      payableAmount = sub + fee;
+      let couponOff = 0;
+      const code = body.couponCode?.trim().toUpperCase();
+      if (code) {
+        const { data: cp } = await supabaseServer()
+          .from("coupons")
+          .select("discount_type,discount_value,min_order,active")
+          .eq("code", code)
+          .eq("active", true)
+          .maybeSingle();
+        if (cp && sub >= Number(cp.min_order ?? 0)) {
+          couponOff =
+            cp.discount_type === "percent"
+              ? Math.round((sub * Number(cp.discount_value)) / 100)
+              : Number(cp.discount_value);
+          couponOff = Math.min(sub, Math.max(0, couponOff));
+        }
+      }
+      payableAmount = Math.max(1, sub - couponOff + fee);
     }
   }
 

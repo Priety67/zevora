@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { CheckCircle2, ExternalLink, Loader2, Lock, QrCode, Smartphone } from "lucide-react";
+import { CheckCircle2, Loader2, Lock, QrCode, Smartphone, Tag } from "lucide-react";
 import { inr } from "@/lib/data";
 import { useTotals } from "@/lib/totals";
 import { useStore } from "@/lib/store";
@@ -23,7 +23,6 @@ const fields = [
 type PaymentSession = {
   order_id: string;
   payable_amount: number;
-  checkout_url: string;
   upi_intent: string;
   qr_url: string;
 };
@@ -36,17 +35,30 @@ export default function Checkout() {
   const [err, setErr] = useState("");
   const [payErr, setPayErr] = useState("");
   const [loading, setLoading] = useState(false);
-  const [checking, setChecking] = useState(false);
   const [session, setSession] = useState<PaymentSession | null>(null);
   const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+  const [gateway, setGateway] = useState<"famgateway" | "razorpay">("famgateway");
+
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number } | null>(null);
+  const [couponMsg, setCouponMsg] = useState("");
 
   useEffect(() => {
     const sb = supabaseBrowser();
     sb.auth.getUser().then(({ data }) => setLoggedIn(Boolean(data.user)));
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setLoggedIn(Boolean(s?.user)));
+    sb.from("store_settings")
+      .select("value")
+      .eq("key", "payment_gateway")
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.value?.active === "razorpay") setGateway("razorpay");
+      });
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  const finalTotal = Math.max(1, t.total - (appliedCoupon?.discount ?? 0));
 
   const locate = () => {
     setErr("");
@@ -63,9 +75,37 @@ export default function Checkout() {
     );
   };
 
+  const applyCoupon = async () => {
+    setCouponMsg("");
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    const { data, error } = await supabaseBrowser()
+      .from("coupons")
+      .select("code,discount_type,discount_value,min_order,active")
+      .eq("code", code)
+      .eq("active", true)
+      .maybeSingle();
+    if (error || !data) {
+      setAppliedCoupon(null);
+      setCouponMsg("Invalid or expired coupon code.");
+      return;
+    }
+    if (t.sub < Number(data.min_order ?? 0)) {
+      setAppliedCoupon(null);
+      setCouponMsg(`Minimum order of ${inr(Number(data.min_order))} required.`);
+      return;
+    }
+    const off =
+      data.discount_type === "percent"
+        ? Math.round((t.sub * Number(data.discount_value)) / 100)
+        : Number(data.discount_value);
+    const discount = Math.min(t.sub, Math.max(0, off));
+    setAppliedCoupon({ code: data.code, discount });
+    setCouponMsg(`Applied ${data.code}: -${inr(discount)}`);
+  };
+
   const verifyOrder = useCallback(
-    async (orderId: string, silent = false) => {
-      if (!silent) setChecking(true);
+    async (orderId: string) => {
       try {
         const res = await fetch(`/api/checkout/famgateway/verify?order_id=${encodeURIComponent(orderId)}`);
         const data = await res.json();
@@ -76,18 +116,13 @@ export default function Checkout() {
           clear();
           return true;
         }
-        if (!silent && data.error) setPayErr(data.error);
-      } catch {
-        if (!silent) setPayErr("Could not verify payment right now.");
-      } finally {
-        if (!silent) setChecking(false);
-      }
+      } catch {}
       return false;
     },
     [clear]
   );
 
-  // Resume verification if redirected back from FamGateway hosted checkout
+  // Resume verification if redirected back from FamGateway
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem("zv-fg-order");
@@ -95,7 +130,7 @@ export default function Checkout() {
         const parsed = JSON.parse(saved) as PaymentSession;
         if (parsed?.order_id) {
           setSession(parsed);
-          verifyOrder(parsed.order_id, true);
+          verifyOrder(parsed.order_id);
         }
       }
     } catch {}
@@ -105,7 +140,7 @@ export default function Checkout() {
   useEffect(() => {
     if (!session?.order_id || confirmedOrderId) return;
     const id = setInterval(() => {
-      verifyOrder(session.order_id, true);
+      verifyOrder(session.order_id);
     }, 4000);
     return () => clearInterval(id);
   }, [session?.order_id, confirmedOrderId, verifyOrder]);
@@ -118,13 +153,29 @@ export default function Checkout() {
     }
     setLoading(true);
     try {
+      if (gateway === "razorpay") {
+        const res = await fetch("/api/checkout/razorpay/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount: finalTotal }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setPayErr(data.error || "Razorpay is not ready yet.");
+          return;
+        }
+        setPayErr(`Razorpay order ${data.order_id} created. Connect Razorpay Checkout script to complete.`);
+        return;
+      }
+
       const res = await fetch("/api/checkout/famgateway/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: t.total,
+          amount: finalTotal,
           lines: t.lines.map((l) => ({ slug: l.slug, qty: l.qty })),
           address: f,
+          couponCode: appliedCoupon?.code,
         }),
       });
       const data = await res.json();
@@ -134,15 +185,14 @@ export default function Checkout() {
       }
       const nextSession: PaymentSession = {
         order_id: data.order_id,
-        payable_amount: data.payable_amount ?? t.total,
-        checkout_url: data.checkout_url ?? "",
+        payable_amount: data.payable_amount ?? finalTotal,
         upi_intent: data.upi_intent ?? "",
         qr_url: data.qr_url ?? "",
       };
       sessionStorage.setItem("zv-fg-order", JSON.stringify(nextSession));
       setSession(nextSession);
     } catch {
-      setPayErr("Network error while connecting to FamGateway.");
+      setPayErr("Network error while connecting to payment gateway.");
     } finally {
       setLoading(false);
     }
@@ -155,7 +205,7 @@ export default function Checkout() {
           <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
           <h1 className="mt-4 font-display text-3xl font-bold">Payment Confirmed</h1>
           <p className="mt-2 text-sm text-ink/70">
-            Thank you for your order! Your UPI payment via FamGateway has been verified.
+            Thank you for your order! Your payment has been verified.
           </p>
           <p className="mt-4 inline-block rounded-full bg-fog px-4 py-1.5 text-xs font-medium text-ink">
             Reference ID: {confirmedOrderId}
@@ -225,13 +275,38 @@ export default function Checkout() {
             </li>
           ))}
         </ul>
-        <div className="mt-4 flex justify-between">
+
+        <div className="mt-4 flex gap-2">
+          <input
+            className="field !py-2 text-xs uppercase"
+            placeholder="Coupon code"
+            value={couponInput}
+            onChange={(e) => setCouponInput(e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={applyCoupon}
+            className="flex items-center gap-1 rounded-xl border border-ink/20 px-3 text-xs font-medium hover:bg-ink hover:text-white"
+          >
+            <Tag className="h-3.5 w-3.5" /> Apply
+          </button>
+        </div>
+        {couponMsg && <p className="mt-1.5 text-xs text-ink/70">{couponMsg}</p>}
+
+        {appliedCoupon && (
+          <div className="mt-3 flex justify-between text-emerald-700">
+            <span>Coupon ({appliedCoupon.code})</span>
+            <span>-{inr(appliedCoupon.discount)}</span>
+          </div>
+        )}
+
+        <div className="mt-3 flex justify-between">
           <span>Delivery</span>
           <span>{t.fee === 0 ? "Free" : inr(t.fee)}</span>
         </div>
         <div className="mt-3 flex justify-between border-t border-ink/10 pt-3 text-base font-semibold">
           <span>Total</span>
-          <span>{inr(t.total)}</span>
+          <span>{inr(finalTotal)}</span>
         </div>
 
         {payErr && (
@@ -268,11 +343,15 @@ export default function Checkout() {
                 {loggedIn === null
                   ? "Checking account..."
                   : loading
-                  ? "Creating UPI order..."
-                  : `Pay ${inr(t.total)} with UPI`}
+                  ? "Starting payment..."
+                  : gateway === "razorpay"
+                  ? `Pay ${inr(finalTotal)} with Razorpay`
+                  : `Pay ${inr(finalTotal)} with UPI`}
               </button>
               <p className="mt-3 text-center text-xs text-ink/50">
-                Secured by FamGateway UPI (0% fee, instant verification).
+                {gateway === "razorpay"
+                  ? "Secured by Razorpay."
+                  : "Secured by FamGateway UPI (0% fee, instant verification)."}
               </p>
             </>
           )
@@ -298,36 +377,16 @@ export default function Checkout() {
               </div>
             )}
 
-            <div className="mt-3 space-y-2">
-              {session.upi_intent && (
-                <a
-                  href={session.upi_intent}
-                  className="btn w-full gap-2 text-center"
-                >
+            {session.upi_intent && (
+              <div className="mt-3">
+                <a href={session.upi_intent} className="btn w-full gap-2 text-center">
                   <Smartphone className="h-4 w-4" /> Pay via UPI App
                 </a>
-              )}
-              {session.checkout_url && (
-                <a
-                  href={session.checkout_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-ghost w-full gap-2 text-center"
-                >
-                  <ExternalLink className="h-4 w-4" /> Open FamGateway Page
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => verifyOrder(session.order_id, false)}
-                disabled={checking}
-                className="w-full rounded-full border border-ink/15 bg-white py-2.5 text-xs font-medium text-ink transition hover:bg-ink/5 disabled:opacity-50"
-              >
-                {checking ? "Checking payment..." : "I've paid — Check status"}
-              </button>
-            </div>
+              </div>
+            )}
+
             <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-ink/55">
-              <Loader2 className="h-3 w-3 animate-spin" /> Waiting for UPI confirmation...
+              <Loader2 className="h-3 w-3 animate-spin" /> Waiting for automatic UPI confirmation...
             </p>
           </div>
         )}

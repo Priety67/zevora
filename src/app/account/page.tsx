@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import LoginPrompt from "@/components/LoginPrompt";
 import AcceptTerms from "@/components/AcceptTerms";
 import PushPrompt from "@/components/PushPrompt";
+import UpdatePassword from "@/components/UpdatePassword";
 export const metadata = { title: "My account" };
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function Account() {
         <form action="/auth/signout" method="post"><button className="btn-ghost">Log out</button></form>
       </div>
       <PushPrompt variant="card" />
+      <UpdatePassword />
     </section>
   );
 }
