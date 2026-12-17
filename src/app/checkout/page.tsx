@@ -198,7 +198,52 @@ export default function Checkout() {
           setPayErr(data.error || "Razorpay is not ready yet.");
           return;
         }
-        setPayErr(`Razorpay order ${data.order_id} created. Connect Razorpay Checkout script to complete.`);
+        await new Promise<void>((resolve, reject) => {
+          if ((window as unknown as { Razorpay?: unknown }).Razorpay) return resolve();
+          const s = document.createElement("script");
+          s.src = "https://checkout.razorpay.com/v1/checkout.js";
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error("Could not load Razorpay Checkout."));
+          document.body.appendChild(s);
+        });
+        const Rzp = (window as unknown as { Razorpay: new (opts: Record<string, unknown>) => { open: () => void } }).Razorpay;
+        const rzp = new Rzp({
+          key: data.key_id,
+          amount: data.amount,
+          currency: data.currency,
+          name: "Zevora",
+          order_id: data.order_id,
+          prefill: { name: f.name, contact: f.phone },
+          handler: async (resp: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+            const vRes = await fetch("/api/checkout/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                ...resp,
+                address: f,
+                subtotal: t.sub,
+                discount: appliedCoupon?.discount ?? 0,
+                delivery_fee: t.fee,
+                total: finalTotal,
+                items: t.lines.map((l) => ({
+                  product_name: l.p.name,
+                  size: l.size,
+                  color: l.color,
+                  qty: l.qty,
+                  price: l.p.price,
+                })),
+              }),
+            });
+            const vData = await vRes.json();
+            if (vRes.ok && vData.paid) {
+              setConfirmedOrderId(vData.order_no || resp.razorpay_payment_id);
+              clear();
+            } else {
+              setPayErr(vData.error || "Razorpay payment verification failed.");
+            }
+          },
+        });
+        rzp.open();
         return;
       }
 
