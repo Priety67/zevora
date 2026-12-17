@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { recaptchaToken } from "@/lib/recaptcha-client";
+import { brand } from "@/config/brand";
 
 type Reply = { ok?: boolean; error?: string; session?: boolean };
 async function call(path: string, body: object): Promise<Reply> {
@@ -20,19 +21,51 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setMsg("");
+    e.preventDefault();
+    setMsg("");
     if (reg && f.pw !== f.pw2) return setMsg("Passwords do not match.");
     if (reg && !terms) return setMsg("Please accept the Terms and Privacy Policy.");
     setBusy(true);
     try {
-      const token = await recaptchaToken(reg ? "SIGNUP" : "LOGIN");
-      const r = reg ? await call("/api/auth/register", { name: f.name, email: f.email, password: f.pw, terms, token }) : await call("/api/auth/login", { email: f.email, password: f.pw, token });
-      if (r.error) return setMsg(r.error);
-      if (reg && !r.session) return setMsg("Account created. Check your email and tap the confirmation link, then log in.");
+      const email = f.email.trim().toLowerCase();
+      const sb = supabaseBrowser();
+      if (reg) {
+        await recaptchaToken("SIGNUP");
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password: f.pw,
+          options: {
+            emailRedirectTo: `${location.origin}/auth/callback`,
+            data: { full_name: f.name.trim(), terms_accepted: true, terms_version: brand.termsVersion },
+          },
+        });
+        if (error) return setMsg(error.message);
+        if (!data.session) {
+          return setMsg(
+            "Account created. Check your email (and spam) and tap the confirmation link, then log in."
+          );
+        }
+      } else {
+        await recaptchaToken("LOGIN");
+        const { error } = await sb.auth.signInWithPassword({ email, password: f.pw });
+        if (error) {
+          const m = (error.message || "").toLowerCase();
+          if (m.includes("invalid login") || m.includes("invalid") && m.includes("credentials")) {
+            return setMsg(
+              "Invalid email or password. Use the correct password, or tap ‘Forgot password’. If you just signed up, confirm your email first."
+            );
+          }
+          return setMsg(error.message || "Could not log in. Please try again.");
+        }
+      }
       const next = new URLSearchParams(location.search).get("next");
-      router.push(next && next.startsWith("/") ? next : "/account"); router.refresh();
-    } catch (err) { setMsg(err instanceof Error ? err.message : "Something went wrong. Please try again."); }
-    finally { setBusy(false); }
+      router.push(next && next.startsWith("/") ? next : "/account");
+      router.refresh();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function google() {
@@ -49,9 +82,14 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     setMsg("");
     if (!f.email) return setMsg("Type your email first, then tap Forgot password.");
     try {
-      const r = await call("/api/auth/forgot", { email: f.email, token: await recaptchaToken("RECOVER") });
-      setMsg(r.error ?? "If that email has an account, a reset link is on its way.");
-    } catch (err) { setMsg(err instanceof Error ? err.message : "Something went wrong. Please try again."); }
+      const r = await call("/api/auth/forgot", { email: f.email.trim(), token: await recaptchaToken("RECOVER") });
+      setMsg(
+        r.error ??
+          "If an account exists for this email, a password reset link has been sent. Check inbox and spam folder."
+      );
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    }
   }
 
   return (
