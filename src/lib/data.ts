@@ -3,7 +3,7 @@ export type Season = "winter" | "summer" | "monsoon" | "all";
 export type Audience = "men" | "women" | "kids";
 export type Product = {
   slug: string; name: string; sku: string; audience: Audience; category: string; season: Season;
-  price: number; mrp: number; sizes: string[]; colors: { name: string; hex: string }[]; stock: number;
+  price: number; mrp: number; deliveryFee?: number | null; sizes: string[]; colors: { name: string; hex: string }[]; stock: number;
   trending?: boolean; best?: boolean; isNew?: boolean; material: string; care: string; images: string[];
   variants: { size: string; color: string; stock: number }[]; description?: string;
 };
@@ -57,3 +57,11 @@ export const stockOf = (p: Product, size: string, color: string) =>
   p.variants.length ? (p.variants.find((v) => v.size === size && v.color === color)?.stock ?? 0) : p.stock;
 
 export type Banner = { id: string; title: string; subtitle: string; cta: string; link: string; image: string; mobile: string };
+
+/** Compute order delivery fee: uses per-product deliveryFee when configured (0 = free), else store default. */
+export function calcDeliveryFee(items: { p: Pick<Product, "deliveryFee"> }[], sub: number, defaultRule: { freeAbove: number; fee: number }) {
+  if (sub === 0 || items.length === 0) return 0;
+  const hasCustom = items.some((x) => typeof x.p.deliveryFee === "number");
+  if (!hasCustom) return sub >= defaultRule.freeAbove ? 0 : defaultRule.fee;
+  return Math.max(...items.map((x) => (typeof x.p.deliveryFee === "number" ? x.p.deliveryFee : 0)));
+}

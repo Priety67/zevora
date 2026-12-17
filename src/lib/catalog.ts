@@ -3,7 +3,7 @@ import { products as fallbackProducts, type Product, type Banner } from "./data"
 
 type Row = {
   slug: string; name: string; sku: string | null; description: string | null; category_name: string | null;
-  audience: "men" | "women" | "kids"; season: "winter" | "summer" | "monsoon" | "all"; price: number | string; mrp: number | string;
+  audience: "men" | "women" | "kids"; season: "winter" | "summer" | "monsoon" | "all"; price: number | string; mrp: number | string; delivery_fee?: number | string | null;
   material: string | null; care: string | null; images: string[] | null; trending: boolean; best_seller: boolean; new_arrival: boolean;
   product_variants: { size: string; color_name: string; color_hex: string | null; stock: number }[] | null;
 };
@@ -26,7 +26,7 @@ export async function fetchProducts(): Promise<Product[]> {
       v.forEach((x) => { if (!colors.some((c) => c.name === x.color_name)) colors.push({ name: x.color_name, hex: x.color_hex ?? "#999999" }); });
       return {
         slug: r.slug, name: r.name, sku: r.sku ?? "", audience: r.audience, category: r.category_name ?? "", season: r.season,
-        price: Number(r.price), mrp: Number(r.mrp), sizes, colors, stock: v.reduce((a, x) => a + x.stock, 0),
+        price: Number(r.price), mrp: Number(r.mrp), deliveryFee: r.delivery_fee === null || r.delivery_fee === undefined ? null : Number(r.delivery_fee), sizes, colors, stock: v.reduce((a, x) => a + x.stock, 0),
         trending: r.trending, best: r.best_seller, isNew: r.new_arrival, material: r.material ?? "", care: r.care ?? "", images: r.images ?? [],
         description: r.description ?? undefined, variants: v.map((x) => ({ size: x.size, color: x.color_name, stock: x.stock })),
       } as Product;

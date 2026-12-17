@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { fetchProducts } from "@/lib/catalog";
 import { brand } from "@/config/brand";
+import { calcDeliveryFee } from "@/lib/data";
 
 export const runtime = "nodejs";
 
@@ -42,13 +43,12 @@ export async function POST(req: Request) {
   const products = await fetchProducts();
   if (products.length > 0 && Array.isArray(body.lines) && body.lines.length > 0) {
     const bySlug = new Map(products.map((p) => [p.slug, p]));
-    const sub = body.lines.reduce((sum, line) => {
-      const prod = bySlug.get(line.slug);
-      const qty = Math.max(1, Math.floor(Number(line.qty) || 0));
-      return prod ? sum + prod.price * qty : sum;
-    }, 0);
+    const matched = body.lines
+      .map((line) => ({ p: bySlug.get(line.slug), qty: Math.max(1, Math.floor(Number(line.qty) || 0)) }))
+      .filter((x): x is { p: NonNullable<typeof x.p>; qty: number } => Boolean(x.p));
+    const sub = matched.reduce((sum, x) => sum + x.p.price * x.qty, 0);
     if (sub > 0) {
-      const fee = sub >= brand.delivery.freeAbove ? 0 : brand.delivery.fee;
+      const fee = calcDeliveryFee(matched, sub, brand.delivery);
       payableAmount = sub + fee;
     }
   }
