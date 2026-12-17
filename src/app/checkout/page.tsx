@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, CreditCard, Loader2, Lock, ShieldCheck, Tag, X } from "lucide-react";
+import { CheckCircle2, CreditCard, Frown, Loader2, Lock, RotateCcw, ShieldCheck, Tag, X } from "lucide-react";
 import { inr } from "@/lib/data";
 import { useTotals } from "@/lib/totals";
 import { useStore } from "@/lib/store";
@@ -20,6 +20,28 @@ const fields = [
   ["country", "Country"],
 ] as const;
 
+function playSuccessSound() {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.11);
+      gain.gain.setValueAtTime(0.001, now + i * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.11 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.32);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.34);
+    });
+  } catch {}
+}
+
 export default function Checkout() {
   const t = useTotals();
   const { clear } = useStore();
@@ -27,6 +49,7 @@ export default function Checkout() {
   const [geo, setGeo] = useState<{ lat: number; lng: number } | null>(null);
   const [err, setErr] = useState("");
   const [payErr, setPayErr] = useState("");
+  const [cancelled, setCancelled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [confirmedOrderNo, setConfirmedOrderNo] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
@@ -91,6 +114,7 @@ export default function Checkout() {
 
   const startRazorpay = async () => {
     setPayErr("");
+    setCancelled(false);
     if (!f.name?.trim() || !f.phone?.trim() || !f.house?.trim() || !f.city?.trim() || !f.pin?.trim()) {
       setPayErr("Please fill in Full name, Mobile number, House/flat, City, and PIN code.");
       return;
@@ -119,10 +143,14 @@ export default function Checkout() {
 
       const Rzp = (
         window as unknown as {
-          Razorpay: new (opts: Record<string, unknown>) => { open: () => void };
+          Razorpay: new (opts: Record<string, unknown>) => {
+            open: () => void;
+            on: (ev: string, cb: (r: { error?: { description?: string } }) => void) => void;
+          };
         }
       ).Razorpay;
 
+      let paidHandled = false;
       const rzp = new Rzp({
         key: data.key_id,
         amount: data.amount,
@@ -132,8 +160,20 @@ export default function Checkout() {
         order_id: data.order_id,
         prefill: { name: f.name, contact: f.phone },
         method: { upi: true, card: true, netbanking: true, wallet: true, emi: true, paylater: true },
+        config: {
+          display: {
+            blocks: {
+              upi: { name: "UPI & Scan QR", instruments: [{ method: "upi" }] },
+            },
+            sequence: ["block.upi", "card", "netbanking", "wallet", "emi"],
+            preferences: { show_default_blocks: true },
+          },
+        },
         modal: {
-          ondismiss: () => setLoading(false),
+          ondismiss: () => {
+            setLoading(false);
+            if (!paidHandled) setCancelled(true);
+          },
         },
         theme: { color: "#15181C" },
         handler: async (resp: {
@@ -141,6 +181,8 @@ export default function Checkout() {
           razorpay_payment_id: string;
           razorpay_signature: string;
         }) => {
+          paidHandled = true;
+          setCancelled(false);
           setLoading(true);
           try {
             const vRes = await fetch("/api/checkout/razorpay/verify", {
@@ -164,6 +206,7 @@ export default function Checkout() {
             });
             const vData = await vRes.json();
             if (vRes.ok && vData.paid) {
+              playSuccessSound();
               setConfirmedOrderNo(vData.order_no || resp.razorpay_payment_id);
               clear();
             } else {
@@ -175,6 +218,11 @@ export default function Checkout() {
             setLoading(false);
           }
         },
+      });
+      rzp.on("payment.failed", (resp) => {
+        setLoading(false);
+        setCancelled(true);
+        if (resp?.error?.description) setPayErr(resp.error.description);
       });
       rzp.open();
     } catch (e) {
@@ -188,8 +236,10 @@ export default function Checkout() {
     return (
       <section className="mx-auto max-w-xl px-4 py-20 text-center">
         <div className="rounded-3xl bg-white p-8 shadow-sm">
-          <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
-          <h1 className="mt-4 font-display text-3xl font-bold">Order Confirmed</h1>
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 ring-8 ring-emerald-100/70">
+            <CheckCircle2 className="h-12 w-12 animate-bounce text-emerald-600" />
+          </div>
+          <h1 className="mt-5 font-display text-3xl font-bold">Order Confirmed!</h1>
           <p className="mt-2 text-sm text-ink/70">
             Thank you for shopping with Zevora! Your Razorpay payment has been verified.
           </p>
@@ -199,6 +249,33 @@ export default function Checkout() {
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/account/orders" className="btn">Track in My Orders</Link>
             <Link href="/shop" className="btn-ghost">Continue shopping</Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (cancelled) {
+    return (
+      <section className="mx-auto max-w-xl px-4 py-20 text-center">
+        <div className="rounded-3xl bg-white p-8 shadow-sm">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-amber-50 ring-8 ring-amber-100/60">
+            <Frown className="h-11 w-11 text-amber-600" />
+          </div>
+          <h1 className="mt-5 font-display text-3xl font-bold">Payment Cancelled</h1>
+          <p className="mt-2 text-sm text-ink/70">
+            Oops, your payment wasn&apos;t completed. Don&apos;t worry — no money was deducted and your items are still safe in your bag.
+          </p>
+          {payErr && (
+            <p className="mt-3 rounded-2xl bg-red-50 px-3 py-2 text-xs text-red-700">{payErr}</p>
+          )}
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <button type="button" onClick={startRazorpay} className="btn gap-2">
+              <RotateCcw className="h-4 w-4" /> Try payment again
+            </button>
+            <button type="button" onClick={() => setCancelled(false)} className="btn-ghost">
+              Edit address
+            </button>
           </div>
         </div>
       </section>
@@ -354,7 +431,7 @@ export default function Checkout() {
                 : `Pay ${inr(finalTotal)}`}
             </button>
             <div className="mt-3 flex flex-wrap justify-center gap-1.5 text-[11px] font-medium text-ink/60">
-              {["UPI", "Cards", "Netbanking", "Wallets", "EMI"].map((m) => (
+              {["UPI QR", "Cards", "Netbanking", "Wallets", "EMI"].map((m) => (
                 <span key={m} className="rounded-lg border border-ink/10 bg-fog/60 px-2 py-0.5">{m}</span>
               ))}
             </div>
