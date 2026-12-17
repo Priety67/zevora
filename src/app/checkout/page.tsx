@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, CreditCard, Loader2, Lock, ShieldCheck, Tag } from "lucide-react";
+import { CheckCircle2, CreditCard, Loader2, Lock, ShieldCheck, Tag, X } from "lucide-react";
 import { inr } from "@/lib/data";
 import { useTotals } from "@/lib/totals";
 import { useStore } from "@/lib/store";
@@ -36,6 +36,7 @@ export default function Checkout() {
   const [couponMsg, setCouponMsg] = useState("");
 
   useEffect(() => {
+    try { sessionStorage.removeItem("zv-fg-order"); } catch {}
     const sb = supabaseBrowser();
     sb.auth.getUser().then(({ data }) => setLoggedIn(Boolean(data.user)));
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setLoggedIn(Boolean(s?.user)));
@@ -130,6 +131,10 @@ export default function Checkout() {
         description: `Order (${t.lines.length} item${t.lines.length > 1 ? "s" : ""})`,
         order_id: data.order_id,
         prefill: { name: f.name, contact: f.phone },
+        method: { upi: true, card: true, netbanking: true, wallet: true, emi: true, paylater: true },
+        modal: {
+          ondismiss: () => setLoading(false),
+        },
         theme: { color: "#15181C" },
         handler: async (resp: {
           razorpay_order_id: string;
@@ -265,15 +270,30 @@ export default function Checkout() {
             className="field !py-2 text-xs uppercase"
             placeholder="Coupon code"
             value={couponInput}
+            disabled={Boolean(appliedCoupon)}
             onChange={(e) => setCouponInput(e.target.value)}
           />
-          <button
-            type="button"
-            onClick={applyCoupon}
-            className="flex items-center gap-1 rounded-xl border border-ink/20 px-3 text-xs font-medium hover:bg-ink hover:text-white"
-          >
-            <Tag className="h-3.5 w-3.5" /> Apply
-          </button>
+          {appliedCoupon ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAppliedCoupon(null);
+                setCouponInput("");
+                setCouponMsg("Coupon removed.");
+              }}
+              className="flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-medium text-red-700 hover:bg-red-100"
+            >
+              <X className="h-3.5 w-3.5" /> Remove
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={applyCoupon}
+              className="flex items-center gap-1 rounded-xl border border-ink/20 px-3 text-xs font-medium hover:bg-ink hover:text-white"
+            >
+              <Tag className="h-3.5 w-3.5" /> Apply
+            </button>
+          )}
         </div>
         {couponMsg && <p className="mt-1.5 text-xs text-ink/70">{couponMsg}</p>}
 
@@ -333,9 +353,14 @@ export default function Checkout() {
                 ? "Opening Razorpay..."
                 : `Pay ${inr(finalTotal)}`}
             </button>
+            <div className="mt-3 flex flex-wrap justify-center gap-1.5 text-[11px] font-medium text-ink/60">
+              {["UPI", "Cards", "Netbanking", "Wallets", "EMI"].map((m) => (
+                <span key={m} className="rounded-lg border border-ink/10 bg-fog/60 px-2 py-0.5">{m}</span>
+              ))}
+            </div>
             <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink/55">
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              <span>UPI, Cards, Netbanking &amp; Wallets via Razorpay</span>
+              <span>100% Secure Payments by Razorpay</span>
             </div>
           </div>
         )}

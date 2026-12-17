@@ -19,7 +19,7 @@ export default function BottomNav() {
   const idx = tabs.findIndex((t) => t.match(path));
 
   return (
-    <nav aria-label="Mobile" className="fixed inset-x-3 bottom-3 z-50 md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+    <nav aria-label="Mobile" className="pointer-events-auto fixed inset-x-3 bottom-3 z-[60] md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
       <div className="rounded-full border border-white/80 bg-[#edf1ef]/85 px-2 py-2 shadow-[0_8px_32px_rgba(16,24,32,0.12),inset_0_1px_1px_rgba(255,255,255,0.9)] backdrop-blur-xl">
         <ul className="flex items-center justify-between">
           {tabs.map((t, i) => {
