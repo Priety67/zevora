@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { CheckCircle2, ExternalLink, Loader2, QrCode, Smartphone } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, Lock, QrCode, Smartphone } from "lucide-react";
 import { inr } from "@/lib/data";
 import { useTotals } from "@/lib/totals";
 import { useStore } from "@/lib/store";
+import { supabaseBrowser } from "@/lib/supabase/client";
 
 const fields = [
   ["name", "Full name"],
@@ -38,6 +39,14 @@ export default function Checkout() {
   const [checking, setChecking] = useState(false);
   const [session, setSession] = useState<PaymentSession | null>(null);
   const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
+  const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const sb = supabaseBrowser();
+    sb.auth.getUser().then(({ data }) => setLoggedIn(Boolean(data.user)));
+    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setLoggedIn(Boolean(s?.user)));
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
   const locate = () => {
     setErr("");
@@ -232,19 +241,41 @@ export default function Checkout() {
         )}
 
         {!session ? (
-          <>
-            <button
-              className="btn mt-6 w-full gap-2"
-              onClick={startPayment}
-              disabled={loading}
-            >
-              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {loading ? "Creating UPI order..." : `Pay ${inr(t.total)} with UPI`}
-            </button>
-            <p className="mt-3 text-center text-xs text-ink/50">
-              Secured by FamGateway UPI (0% fee, instant verification).
-            </p>
-          </>
+          loggedIn === false ? (
+            <div className="mt-6 rounded-2xl border border-ink/10 bg-fog/70 p-4 text-center">
+              <Lock className="mx-auto h-5 w-5 text-ink/70" />
+              <p className="mt-2 font-semibold text-ink">Login required to place order</p>
+              <p className="mt-1 text-xs text-ink/60">
+                Please log in or create an account to complete your purchase.
+              </p>
+              <div className="mt-4 flex flex-col gap-2">
+                <Link href="/login?next=/checkout" className="btn w-full text-center">
+                  Log in to continue
+                </Link>
+                <Link href="/register?next=/checkout" className="btn-ghost w-full text-center">
+                  Create account
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <>
+              <button
+                className="btn mt-6 w-full gap-2"
+                onClick={startPayment}
+                disabled={loading || loggedIn === null}
+              >
+                {(loading || loggedIn === null) && <Loader2 className="h-4 w-4 animate-spin" />}
+                {loggedIn === null
+                  ? "Checking account..."
+                  : loading
+                  ? "Creating UPI order..."
+                  : `Pay ${inr(t.total)} with UPI`}
+              </button>
+              <p className="mt-3 text-center text-xs text-ink/50">
+                Secured by FamGateway UPI (0% fee, instant verification).
+              </p>
+            </>
+          )
         ) : (
           <div className="mt-6 rounded-2xl border border-ink/10 bg-fog/60 p-4">
             <div className="flex items-center justify-between">

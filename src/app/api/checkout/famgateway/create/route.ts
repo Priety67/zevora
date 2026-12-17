@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { fetchProducts } from "@/lib/catalog";
 import { brand } from "@/config/brand";
 import { calcDeliveryFee } from "@/lib/data";
+import { supabaseServer } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,14 @@ type CreateBody = {
 };
 
 export async function POST(req: Request) {
+  const { data: { user } } = await supabaseServer().auth.getUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Please log in to place your order." },
+      { status: 401 }
+    );
+  }
+
   const apiKey = process.env.FAMGATEWAY_API_KEY?.trim();
   if (!apiKey) {
     return NextResponse.json(

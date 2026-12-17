@@ -29,7 +29,8 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       const r = reg ? await call("/api/auth/register", { name: f.name, email: f.email, password: f.pw, terms, token }) : await call("/api/auth/login", { email: f.email, password: f.pw, token });
       if (r.error) return setMsg(r.error);
       if (reg && !r.session) return setMsg("Account created. Check your email and tap the confirmation link, then log in.");
-      router.push("/account"); router.refresh();
+      const next = new URLSearchParams(location.search).get("next");
+      router.push(next && next.startsWith("/") ? next : "/account"); router.refresh();
     } catch (err) { setMsg(err instanceof Error ? err.message : "Something went wrong. Please try again."); }
     finally { setBusy(false); }
   }
