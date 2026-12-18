@@ -9,7 +9,7 @@ export async function middleware(req: NextRequest) {
     rewriteUrl.pathname = "/checkout";
     return NextResponse.rewrite(rewriteUrl);
   }
-  if (host.startsWith("update.") && req.nextUrl.pathname === "/") {
+  if (host.startsWith("update.") && !req.nextUrl.pathname.startsWith("/api/")) {
     const rewriteUrl = req.nextUrl.clone();
     rewriteUrl.pathname = "/download";
     return NextResponse.rewrite(rewriteUrl);

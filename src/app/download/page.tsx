@@ -35,7 +35,7 @@ export default function DownloadAppPage() {
           href={APK_URL}
           className="btn mt-6 w-full gap-2"
         >
-          <Download className="h-4 w-4" /> Download Zevora APK (v1.0.0)
+          <Download className="h-4 w-4" /> Download Zevora APK (v1.0.1)
         </a>
 
         <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-ink/55">
@@ -44,9 +44,9 @@ export default function DownloadAppPage() {
         </p>
 
         <div className="mt-6 border-t border-ink/10 pt-5">
-          <Link href="/" className="text-xs font-medium underline">
-            Continue on Website
-          </Link>
+          <a href="https://zevoraclothes.shop" className="text-xs font-medium underline">
+            Open Zevora Website (zevoraclothes.shop)
+          </a>
         </div>
       </div>
     </section>
