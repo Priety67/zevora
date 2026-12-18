@@ -44,6 +44,10 @@ export async function sendOrderConfirmationEmail(params: {
   const html = `
   <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#15181C;background:#f8f9fa;">
     <div style="background:#ffffff;border-radius:16px;padding:24px;border:1px solid #eaeaea;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
+        <img src="https://zevoraclothes.shop/logo.jpg" alt="Zevora" width="36" height="36" style="border-radius:8px;" />
+        <span style="font-size:18px;font-weight:bold;letter-spacing:-0.3px;">Zevora Clothes</span>
+      </div>
       <h1 style="margin:0 0 8px;font-size:22px;">Order Confirmed!</h1>
       <p style="margin:0 0 16px;color:#555;font-size:14px;">
         Hi ${params.customerName || "there"}, thank you for shopping with <strong>Zevora Clothes</strong>. Your payment has been verified.

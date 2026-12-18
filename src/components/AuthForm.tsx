@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -19,7 +19,14 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [terms, setTerms] = useState(false); const [show, setShow] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
   const [otp, setOtp] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
@@ -44,6 +51,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         if (error) return setMsg(error.message);
         if (!data.session) {
           setOtpStep(true);
+          setCooldown(60);
           return setMsg(
             "6-digit OTP sent to your email! Enter it below (or check spam folder)."
           );
@@ -116,11 +124,16 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   }
 
   async function resendCode() {
+    if (cooldown > 0) return;
     setMsg("");
     setBusy(true);
     try {
       const { error } = await supabaseBrowser().auth.resend({ type: "signup", email: f.email.trim().toLowerCase() });
-      setMsg(error ? error.message : "New 6-digit OTP sent to your email.");
+      if (error) setMsg(error.message);
+      else {
+        setCooldown(60);
+        setMsg("New 6-digit OTP sent to your email.");
+      }
     } finally {
       setBusy(false);
     }
@@ -149,8 +162,8 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
           <button className="btn w-full" disabled={busy || otp.length !== 6}>
             {busy ? "Verifying..." : "Verify & Continue"}
           </button>
-          <button type="button" onClick={resendCode} disabled={busy} className="btn-ghost w-full">
-            Resend OTP
+          <button type="button" onClick={resendCode} disabled={busy || cooldown > 0} className="btn-ghost w-full">
+            {cooldown > 0 ? `Resend OTP in ${cooldown}s` : "Resend OTP"}
           </button>
           {msg && <p role="status" className="text-sm text-ink/80">{msg}</p>}
         </form>
