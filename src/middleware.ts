@@ -9,6 +9,11 @@ export async function middleware(req: NextRequest) {
     rewriteUrl.pathname = "/checkout";
     return NextResponse.rewrite(rewriteUrl);
   }
+  if (host.startsWith("update.") && req.nextUrl.pathname === "/") {
+    const rewriteUrl = req.nextUrl.clone();
+    rewriteUrl.pathname = "/download";
+    return NextResponse.rewrite(rewriteUrl);
+  }
 
   let res = NextResponse.next({ request: req });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

@@ -7,6 +7,9 @@ on:
       - "android/**"
       - ".github/workflows/build-apk.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -48,10 +51,19 @@ jobs:
         working-directory: android
         env:
           KEYSTORE_PASS: zevora2026
-        run: gradle assembleRelease
+        run: |
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Zevora-App.apk
 
       - name: Upload Zevora APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Zevora-App-APK
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/Zevora-App.apk
+
+      - name: Publish APK to GitHub Releases (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-latest
+          name: Zevora Android App
+          files: android/app/build/outputs/apk/release/Zevora-App.apk
