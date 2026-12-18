@@ -3,17 +3,16 @@ package shop.zevoraclothes.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -22,38 +21,93 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var updateBar: LinearLayout
+    private lateinit var updateLabel: TextView
+    private var latestUpdateUrl = "https://update.zevoraclothes.shop"
     private val homeUrl = "https://zevoraclothes.shop"
     private val versionUrl = "https://zevoraclothes.shop/api/app-version"
-    private val notifUrl = "https://zevoraclothes.shop/api/notifications/latest"
-    private val channelId = "zevora_updates"
     private val handler = Handler(Looper.getMainLooper())
     private val notifPoller = object : Runnable {
         override fun run() {
-            checkNativeNotifications()
-            handler.postDelayed(this, 30_000L)
+            thread { NotificationWorker.checkAndShow(this@MainActivity) }
+            handler.postDelayed(this, 20_000L)
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        createNotificationChannel()
+        NotificationWorker.ensureChannel(this)
 
-        webView = WebView(this)
-        setContentView(webView)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        // Persistent Update App Bar (visible only when a newer APK is available)
+        updateBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#15181C"))
+            setPadding(36, 22, 28, 22)
+            visibility = View.GONE
+        }
+        updateLabel = TextView(this).apply {
+            text = "New Zevora App Update Available"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val updateBtn = Button(this).apply {
+            text = "Update App"
+            setTextColor(Color.parseColor("#15181C"))
+            setBackgroundColor(Color.WHITE)
+            textSize = 12f
+            isAllCaps = false
+            setPadding(28, 8, 28, 8)
+            setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUpdateUrl)))
+            }
+        }
+        updateBar.addView(updateLabel)
+        updateBar.addView(updateBtn)
+
+        webView = WebView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+
+        root.addView(updateBar)
+        root.addView(webView)
+        setContentView(root)
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
@@ -116,6 +170,7 @@ class MainActivity : AppCompatActivity() {
         val openUrl = intent?.getStringExtra("open_url")
         webView.loadUrl(if (!openUrl.isNullOrBlank()) openUrl else homeUrl)
         requestAppPermissions()
+        scheduleBackgroundNotifications()
         checkForAppUpdate()
     }
 
@@ -139,18 +194,18 @@ class MainActivity : AppCompatActivity() {
         CookieManager.getInstance().flush()
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "Zevora Alerts & Updates",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Order alerts, offers and app updates from Zevora"
-            }
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.createNotificationChannel(channel)
-        }
+    private fun scheduleBackgroundNotifications() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val req = PeriodicWorkRequestBuilder<NotificationWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "zevora_notif_worker",
+            ExistingPeriodicWorkPolicy.KEEP,
+            req
+        )
     }
 
     private fun requestAppPermissions() {
@@ -168,64 +223,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkNativeNotifications() {
-        thread {
-            try {
-                val conn = URL(notifUrl).openConnection() as HttpURLConnection
-                conn.connectTimeout = 5000
-                conn.readTimeout = 5000
-                val text = conn.inputStream.bufferedReader().use { it.readText() }
-                val root = JSONObject(text)
-                val n = root.optJSONObject("notification") ?: return@thread
-                val id = n.optString("id", "")
-                val title = n.optString("title", "Zevora")
-                val body = n.optString("body", "")
-                val rawLink = n.optString("link", "/")
-                if (id.isBlank() || body.isBlank()) return@thread
-
-                val prefs = getSharedPreferences("zevora_prefs", Context.MODE_PRIVATE)
-                val lastId = prefs.getString("last_notif_id", "")
-                if (id == lastId) return@thread
-                prefs.edit().putString("last_notif_id", id).apply()
-
-                val targetUrl = if (rawLink.startsWith("http")) rawLink else "$homeUrl$rawLink"
-                val tapIntent = if (targetUrl.startsWith("https://update.zevoraclothes.shop")) {
-                    Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
-                } else {
-                    Intent(this, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        putExtra("open_url", targetUrl)
-                    }
-                }
-                val pi = PendingIntent.getActivity(
-                    this,
-                    id.hashCode(),
-                    tapIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                val notif = NotificationCompat.Builder(this, channelId)
-                    .setSmallIcon(R.drawable.ic_notif_z)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setAutoCancel(true)
-                    .setContentIntent(pi)
-                    .build()
-
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(id.hashCode(), notif)
-            } catch (_: Exception) {}
-        }
-    }
-
     private fun checkForAppUpdate() {
         thread {
             try {
-                val conn = URL(versionUrl).openConnection() as HttpURLConnection
-                conn.connectTimeout = 5000
-                conn.readTimeout = 5000
+                val conn = (URL("$versionUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                    useCaches = false
+                    setRequestProperty("Cache-Control", "no-cache")
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                }
                 val text = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(text)
                 val serverCode = json.optInt("versionCode", BuildConfig.VERSION_CODE)
@@ -234,12 +240,15 @@ class MainActivity : AppCompatActivity() {
                 val notes = json.optString("notes", "A new version of Zevora is ready to install.")
 
                 if (serverCode > BuildConfig.VERSION_CODE) {
+                    latestUpdateUrl = updateUrl
                     runOnUiThread {
                         if (!isFinishing) {
+                            updateLabel.text = "Update Available (v$serverName)"
+                            updateBar.visibility = View.VISIBLE
                             AlertDialog.Builder(this)
                                 .setTitle("Update Available ($serverName)")
                                 .setMessage(notes)
-                                .setPositiveButton("Update Now") { _, _ ->
+                                .setPositiveButton("Update App") { _, _ ->
                                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
                                 }
                                 .setNegativeButton("Later", null)
