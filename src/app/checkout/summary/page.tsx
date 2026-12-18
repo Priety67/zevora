@@ -299,10 +299,10 @@ export default function CheckoutSummaryPage() {
 
   return (
     <section className="mx-auto max-w-2xl px-4 py-10 md:px-8">
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink/50">
-        <span>1. Address</span>
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink/50">
+        <span className="whitespace-nowrap">1. Address</span>
         <span>&rarr;</span>
-        <span className="rounded-full bg-ink px-2.5 py-0.5 text-white">2. Order Summary &amp; Pay</span>
+        <span className="whitespace-nowrap rounded-full bg-ink px-3 py-1 text-white">2. Summary &amp; Pay</span>
       </div>
 
       <div className="mt-4 flex items-center justify-between">

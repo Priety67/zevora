@@ -133,12 +133,12 @@ export default function CheckoutAddressStep() {
 
   return (
     <section className="mx-auto max-w-3xl px-4 py-10 md:px-8">
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink/50">
-        <span className="rounded-full bg-ink px-2.5 py-0.5 text-white">1. Address</span>
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink/50">
+        <span className="whitespace-nowrap rounded-full bg-ink px-3 py-1 text-white">1. Address</span>
         <span>&rarr;</span>
-        <span>2. Order Summary &amp; Coupon</span>
+        <span className="whitespace-nowrap">2. Summary &amp; Coupon</span>
         <span>&rarr;</span>
-        <span>3. Payment</span>
+        <span className="whitespace-nowrap">3. Pay</span>
       </div>
 
       <h1 className="mt-3 font-display text-4xl font-bold tracking-tight">Delivery address</h1>
