@@ -164,6 +164,18 @@ export default function CheckoutSummaryPage() {
         description: `Order (${t.lines.length} item${t.lines.length > 1 ? "s" : ""})`,
         order_id: data.order_id,
         prefill: { name: addr.name, contact: addr.phone, ...(userEmail ? { email: userEmail } : {}) },
+        config: {
+          display: {
+            blocks: {
+              upi: {
+                name: "All UPI Apps, UPI ID & QR",
+                instruments: [{ method: "upi", flows: ["intent", "collect", "qr"] }],
+              },
+            },
+            sequence: ["block.upi", "card", "netbanking", "wallet", "emi"],
+            preferences: { show_default_blocks: true },
+          },
+        },
         modal: {
           ondismiss: () => {
             setLoading(false);
