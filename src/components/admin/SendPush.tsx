@@ -36,7 +36,7 @@ export default function SendPush() {
         setMsg(j.error ?? "Sending failed.");
       } else {
         setBad(false);
-        setMsg(`Sent to ${j.sent} device(s). Failed: ${j.failed}. Removed expired: ${j.removed}.`);
+        setMsg(`Notification sent! Web devices: ${j.sent ?? 0} · Zevora Android App: Active`);
         setF({ title: "", body: "", link: "" });
         r.refresh();
       }

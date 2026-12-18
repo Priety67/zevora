@@ -3,11 +3,17 @@ package shop.zevoraclothes.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -19,6 +25,7 @@ import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -30,10 +37,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private val homeUrl = "https://zevoraclothes.shop"
     private val versionUrl = "https://zevoraclothes.shop/api/app-version"
+    private val notifUrl = "https://zevoraclothes.shop/api/notifications/latest"
+    private val channelId = "zevora_updates"
+    private val handler = Handler(Looper.getMainLooper())
+    private val notifPoller = object : Runnable {
+        override fun run() {
+            checkNativeNotifications()
+            handler.postDelayed(this, 30_000L)
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        createNotificationChannel()
 
         webView = WebView(this)
         setContentView(webView)
@@ -96,14 +113,44 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl(homeUrl)
+        val openUrl = intent?.getStringExtra("open_url")
+        webView.loadUrl(if (!openUrl.isNullOrBlank()) openUrl else homeUrl)
         requestAppPermissions()
         checkForAppUpdate()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val openUrl = intent.getStringExtra("open_url")
+        if (!openUrl.isNullOrBlank()) {
+            webView.loadUrl(openUrl)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        handler.removeCallbacks(notifPoller)
+        handler.post(notifPoller)
+    }
+
     override fun onPause() {
         super.onPause()
+        handler.removeCallbacks(notifPoller)
         CookieManager.getInstance().flush()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Zevora Alerts & Updates",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Order alerts, offers and app updates from Zevora"
+            }
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(channel)
+        }
     }
 
     private fun requestAppPermissions() {
@@ -118,6 +165,58 @@ class MainActivity : AppCompatActivity() {
         }
         if (needed.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, needed.toTypedArray(), 101)
+        }
+    }
+
+    private fun checkNativeNotifications() {
+        thread {
+            try {
+                val conn = URL(notifUrl).openConnection() as HttpURLConnection
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+                val text = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(text)
+                val n = root.optJSONObject("notification") ?: return@thread
+                val id = n.optString("id", "")
+                val title = n.optString("title", "Zevora")
+                val body = n.optString("body", "")
+                val rawLink = n.optString("link", "/")
+                if (id.isBlank() || body.isBlank()) return@thread
+
+                val prefs = getSharedPreferences("zevora_prefs", Context.MODE_PRIVATE)
+                val lastId = prefs.getString("last_notif_id", "")
+                if (id == lastId) return@thread
+                prefs.edit().putString("last_notif_id", id).apply()
+
+                val targetUrl = if (rawLink.startsWith("http")) rawLink else "$homeUrl$rawLink"
+                val tapIntent = if (targetUrl.startsWith("https://update.zevoraclothes.shop")) {
+                    Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+                } else {
+                    Intent(this, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra("open_url", targetUrl)
+                    }
+                }
+                val pi = PendingIntent.getActivity(
+                    this,
+                    id.hashCode(),
+                    tapIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val notif = NotificationCompat.Builder(this, channelId)
+                    .setSmallIcon(R.drawable.ic_notif_z)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .build()
+
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(id.hashCode(), notif)
+            } catch (_: Exception) {}
         }
     }
 
