@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { supabaseServer } from "@/lib/supabase/server";
+import { sendOrderConfirmationEmail } from "@/lib/email";
 
 export const runtime = "nodejs";
 
@@ -74,5 +75,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: rpcErr.message }, { status: 500 });
   }
 
-  return NextResponse.json({ paid: true, order_no: orderNo ?? paymentId });
+  const finalOrderNo = (orderNo as string) ?? paymentId;
+  if (user.email) {
+    const fullAddr = [line1, addr.city, addr.state, addr.pin, "India"].filter(Boolean).join(", ");
+    await sendOrderConfirmationEmail({
+      to: user.email,
+      orderNo: finalOrderNo,
+      customerName: addr.name,
+      items: body.items ?? [],
+      subtotal: Number(body.subtotal ?? 0),
+      discount: Number(body.discount ?? 0),
+      deliveryFee: Number(body.delivery_fee ?? 0),
+      total: Number(body.total ?? 0),
+      addressText: fullAddr,
+    });
+  }
+
+  return NextResponse.json({ paid: true, order_no: finalOrderNo });
 }
