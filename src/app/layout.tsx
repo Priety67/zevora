@@ -41,6 +41,9 @@ export const metadata: Metadata = {
       { url: "/logo.jpg", width: 512, height: 512, alt: "Zevora Logo" },
     ],
   },
+  verification: {
+    google: "gX6ZQFvaIXNRLDOhbQtfug-Smwz-jYS45Q97Dw3ws0U",
+  },
   twitter: {
     card: "summary_large_image",
     title: "Zevora Clothes | Style Without Season",
