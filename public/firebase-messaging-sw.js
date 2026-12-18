@@ -13,7 +13,7 @@ const messaging = firebase.messaging();
 // Messages are data-only, so we show exactly one notification ourselves.
 messaging.onBackgroundMessage((payload) => {
   const d = payload.data || {};
-  self.registration.showNotification(d.title || "Zevora", { body: d.body || "", icon: "/icon-192.png", badge: "/icon-192.png", data: { link: d.link || "/" } });
+  self.registration.showNotification(d.title || "Zevora", { body: d.body || "", icon: "/logo.jpg", badge: "/badge-z.png", data: { link: d.link || "/" } });
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
