@@ -8,11 +8,33 @@ export type FormProduct = { id?: string; name: string; slug: string; sku: string
   price: number; mrp: number; delivery_fee: number; material: string; care: string; images: string[]; featured: boolean; trending: boolean; best_seller: boolean; new_arrival: boolean; published: boolean; variants: V[] };
 const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const L = ({ t, children }: { t: string; children: React.ReactNode }) => <label className="block text-sm"><span className="mb-1 block font-medium">{t}</span>{children}</label>;
+const QUICK_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "4-5Y", "6-7Y", "8-9Y", "10-11Y"];
 
 export default function ProductForm({ initial }: { initial: FormProduct }) {
   const router = useRouter(); const [p, setP] = useState<FormProduct>(initial); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
+  const [pickedSizes, setPickedSizes] = useState<string[]>(["S", "M", "L", "XL"]);
+  const [bulkColor, setBulkColor] = useState("Black");
+  const [bulkHex, setBulkHex] = useState("#15181C");
+  const [bulkStock, setBulkStock] = useState(10);
   const set = (x: Partial<FormProduct>) => setP((o) => ({ ...o, ...x }));
   const setV = (i: number, x: Partial<V>) => set({ variants: p.variants.map((v, j) => (j === i ? { ...v, ...x } : v)) });
+
+  function toggleSize(sz: string) {
+    setPickedSizes((prev) => (prev.includes(sz) ? prev.filter((x) => x !== sz) : [...prev, sz]));
+  }
+
+  function addPickedSizes() {
+    const col = bulkColor.trim();
+    if (!col) return setMsg("Enter a colour name before adding sizes.");
+    if (!pickedSizes.length) return setMsg("Tap at least one size to add.");
+    setMsg("");
+    const existing = new Set(p.variants.map((v) => `${v.size.trim().toLowerCase()}::${v.color_name.trim().toLowerCase()}`));
+    const additions: V[] = pickedSizes
+      .filter((sz) => !existing.has(`${sz.toLowerCase()}::${col.toLowerCase()}`))
+      .map((sz) => ({ size: sz, color_name: col, color_hex: bulkHex, stock: Math.max(0, Math.floor(Number(bulkStock) || 0)) }));
+    if (!additions.length) return setMsg("Those size + colour combinations are already added.");
+    set({ variants: [...p.variants, ...additions] });
+  }
 
   async function upload(files: FileList | null) {
     if (!files) return; setMsg(""); setBusy(true); const sb = supabaseBrowser(); const urls: string[] = [];
@@ -104,8 +126,38 @@ export default function ProductForm({ initial }: { initial: FormProduct }) {
       </div>
 
       <div className="mt-4 rounded-3xl bg-white p-6">
-        <p className="font-semibold">Variants and stock</p><p className="text-xs text-ink/60">One row per size and colour. Stock is tracked for each row separately.</p>
-        <div className="mt-3 space-y-3">
+        <p className="font-semibold">Variants and stock</p>
+        <p className="text-xs text-ink/60">Tap sizes below to add multiple sizes for one colour in 1 click, or add individual colour rows below.</p>
+
+        {/* Quick Multi-Size Tap Selector */}
+        <div className="mt-4 rounded-2xl border border-ink/10 bg-fog/50 p-4">
+          <p className="text-xs font-semibold text-ink/75">Quick Add Sizes (tap to select)</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {QUICK_SIZES.map((sz) => {
+              const on = pickedSizes.includes(sz);
+              return (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => toggleSize(sz)}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    on ? "border-ink bg-ink text-white" : "border-ink/15 bg-white text-ink/75 hover:border-ink/40"
+                  }`}
+                >
+                  {sz}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3 grid grid-cols-2 items-end gap-2 sm:grid-cols-[1.5fr_auto_1fr_auto]">
+            <L t="Colour name"><input className="field" placeholder="e.g. Red" value={bulkColor} onChange={(e) => setBulkColor(e.target.value)} /></L>
+            <L t="Colour"><input type="color" className="h-11 w-14 rounded-xl border border-ink/15 bg-white" value={bulkHex} onChange={(e) => setBulkHex(e.target.value)} /></L>
+            <L t="Stock each"><input className="field" type="number" min={0} value={bulkStock} onChange={(e) => setBulkStock(Number(e.target.value))} /></L>
+            <button type="button" className="btn !px-5 !py-3 text-xs" onClick={addPickedSizes}>Add selected sizes</button>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-3">
           {p.variants.map((v, i) => (
             <div key={i} className="grid grid-cols-2 items-end gap-2 md:grid-cols-[1fr_1.5fr_auto_1fr_auto]">
               <L t="Size"><input className="field" value={v.size} onChange={(e) => setV(i, { size: e.target.value })} /></L>
