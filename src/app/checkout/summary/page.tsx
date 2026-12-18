@@ -200,6 +200,9 @@ export default function CheckoutSummaryPage() {
               sessionStorage.removeItem("zv-checkout-addr");
               setConfirmedOrderNo(vData.order_no || resp.razorpay_payment_id);
               clear();
+              setTimeout(() => {
+                router.push("/account/orders");
+              }, 2500);
             } else {
               setPayErr(vData.error || "Payment verification failed.");
             }
@@ -237,6 +240,7 @@ export default function CheckoutSummaryPage() {
           <p className="mt-4 inline-block rounded-full bg-fog px-4 py-1.5 text-xs font-semibold text-ink">
             Order ID: {confirmedOrderNo}
           </p>
+          <p className="mt-2 text-xs text-ink/50">Redirecting to My Orders...</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/account/orders" className="btn">Track in My Orders</Link>
             <Link href="/shop" className="btn-ghost">Continue shopping</Link>

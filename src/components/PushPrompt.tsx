@@ -7,6 +7,8 @@ const get = (k: string) => { try { return localStorage.getItem(k); } catch { ret
 export default function PushPrompt({ variant }: { variant: "banner" | "card" }) {
   const [s, setS] = useState<S>("hidden"); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (variant === "banner" && !process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY) return;
+    if (typeof navigator !== "undefined" && navigator.userAgent.includes("ZevoraApp")) return;
     if (!("Notification" in window) || !("serviceWorker" in navigator)) { setS("unsupported"); return; }
     const p = Notification.permission;
     if (p === "granted") setS("on"); else if (p === "denied") setS("blocked");
