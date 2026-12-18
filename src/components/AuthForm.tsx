@@ -17,6 +17,8 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const reg = mode === "register"; const router = useRouter();
   const [f, setF] = useState({ name: "", email: "", pw: "", pw2: "" });
   const [terms, setTerms] = useState(false); const [show, setShow] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otp, setOtp] = useState("");
   const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -41,8 +43,9 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         });
         if (error) return setMsg(error.message);
         if (!data.session) {
+          setOtpStep(true);
           return setMsg(
-            "Account created. Check your email (and spam) and tap the confirmation link, then log in."
+            "6-digit OTP sent to your email! Enter it below (or check spam folder)."
           );
         }
       } else {
@@ -92,9 +95,66 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     }
   }
 
+  async function verifyCode(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg("");
+    const code = otp.trim();
+    if (!/^\d{6}$/.test(code)) return setMsg("Enter the 6-digit OTP code from your email.");
+    setBusy(true);
+    try {
+      const email = f.email.trim().toLowerCase();
+      const { error } = await supabaseBrowser().auth.verifyOtp({ email, token: code, type: "signup" });
+      if (error) return setMsg(error.message);
+      const next = new URLSearchParams(location.search).get("next");
+      router.push(next && next.startsWith("/") ? next : "/account");
+      router.refresh();
+    } catch {
+      setMsg("Verification failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendCode() {
+    setMsg("");
+    setBusy(true);
+    try {
+      const { error } = await supabaseBrowser().auth.resend({ type: "signup", email: f.email.trim().toLowerCase() });
+      setMsg(error ? error.message : "New 6-digit OTP sent to your email.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="mx-auto max-w-md px-4 py-14">
-      <h1 className="font-display text-4xl font-bold tracking-tight">{reg ? "Create account" : "Welcome back"}</h1>
+      <h1 className="font-display text-4xl font-bold tracking-tight">
+        {otpStep ? "Verify email OTP" : reg ? "Create account" : "Welcome back"}
+      </h1>
+      {otpStep ? (
+        <form className="mt-8 space-y-4" onSubmit={verifyCode}>
+          <p className="text-sm text-ink/70">
+            Enter the 6-digit code sent to <b>{f.email}</b>
+          </p>
+          <input
+            className="field text-center font-mono text-2xl tracking-[0.4em]"
+            type="tel"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="000000"
+            required
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          />
+          <button className="btn w-full" disabled={busy || otp.length !== 6}>
+            {busy ? "Verifying..." : "Verify & Continue"}
+          </button>
+          <button type="button" onClick={resendCode} disabled={busy} className="btn-ghost w-full">
+            Resend OTP
+          </button>
+          {msg && <p role="status" className="text-sm text-ink/80">{msg}</p>}
+        </form>
+      ) : (
       <form className="mt-8 space-y-4" onSubmit={submit}>
         <button type="button" className="btn-ghost w-full" onClick={google}>Continue with Google</button>
         {reg && <input className="field" placeholder="Full name" required value={f.name} onChange={set("name")} />}
@@ -108,6 +168,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         {msg && <p role="status" className="text-sm text-ink/80">{msg}</p>}
         <p className="text-xs text-ink/50">This site is protected by reCAPTCHA and the Google <a className="underline" href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> and <a className="underline" href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> apply.</p>
       </form>
+      )}
       <p className="mt-6 text-sm">{reg ? <>Already have an account? <Link href="/login" className="underline">Log in</Link></> : <>New here? <Link href="/register" className="underline">Create account</Link> &middot; <button type="button" onClick={forgot} className="underline">Forgot password</button></>}</p>
     </section>
   );
