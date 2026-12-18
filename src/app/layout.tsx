@@ -16,14 +16,77 @@ const display = Syne({ subsets: ["latin"], variable: "--font-display", weight: [
 const body = Manrope({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
-  title: { default: `${brand.name} | ${brand.tagline}`, template: `%s | ${brand.name}` },
-  description: brand.description,
+  metadataBase: new URL(brand.site),
+  title: { default: `${brand.name} Clothes | ${brand.tagline} — Official Store`, template: `%s | ${brand.name}` },
+  description: "Shop Zevora Clothes official online store for Men, Women & Kids. Winter hoodies, summer dresses, monsoon jackets, oversized tees & exclusive Zevora discount coupons across India.",
+  keywords: [
+    "Zevora", "Zevora Clothes", "zevoraclothes", "zevoraclothes.shop",
+    "Zevora discount coupon", "Zevora clothes coupon", "Zevora official store",
+    "Zevora men clothing", "Zevora women fashion", "Zevora kids wear",
+    "oversized tees India", "winter hoodies India",
+  ],
+  icons: {
+    icon: [{ url: "/logo.jpg", type: "image/jpeg" }],
+    apple: [{ url: "/logo.jpg", type: "image/jpeg" }],
+    shortcut: ["/logo.jpg"],
+  },
+  openGraph: {
+    type: "website",
+    siteName: "Zevora Clothes",
+    title: "Zevora Clothes | Style Without Season — Official Store",
+    description: "Official Zevora Clothing Store in India. Shop Men, Women & Kids apparel for Winter, Summer & Monsoon with fast delivery and UPI/Card checkout.",
+    url: brand.site,
+    images: [
+      { url: "/demo/banner-winter-d.jpg", width: 1200, height: 630, alt: "Zevora Clothes Collection" },
+      { url: "/logo.jpg", width: 512, height: 512, alt: "Zevora Logo" },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Zevora Clothes | Style Without Season",
+    description: "Shop Men, Women & Kids fashion at Zevora Clothes official store.",
+    images: ["/demo/banner-winter-d.jpg"],
+  },
+};
+
+const orgJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "ClothingStore",
+      "@id": `${brand.site}/#store`,
+      name: "Zevora Clothes",
+      alternateName: "Zevora",
+      url: brand.site,
+      logo: `${brand.site}/logo.jpg`,
+      image: `${brand.site}/demo/banner-winter-d.jpg`,
+      description: "Zevora Clothes — Trending clothing for men, women and kids across India for Winter, Summer and Monsoon.",
+      priceRange: "₹799 - ₹4999",
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${brand.site}/#website`,
+      url: brand.site,
+      name: "Zevora Clothes",
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${brand.site}/search?q={search_term_string}`,
+        "query-input": "required name=search_term_string",
+      },
+    },
+  ],
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const products = await fetchProducts();
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`}>
+      <head>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+        />
+      </head>
       <body>
         <StoreProvider>
           <CatalogProvider products={products}>
