@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { fetchProducts } from "@/lib/catalog";
+import { brand } from "@/config/brand";
+import { calcDeliveryFee } from "@/lib/data";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const { data: { user } } = await supabaseServer().auth.getUser();
+  const sb = supabaseServer();
+  const { data: { user } } = await sb.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Please log in to place your order." }, { status: 401 });
   }
@@ -18,14 +22,46 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: { amount?: number };
+  let body: { amount?: number; lines?: { slug: string; qty: number }[]; couponCode?: string };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
   }
 
-  const amountInr = Number(body.amount ?? 0);
+  // Recompute total server-side from catalog + coupons to prevent price tampering
+  let amountInr = Number(body.amount ?? 0);
+  const products = await fetchProducts();
+  const isCatalogFromDb = products.length > 0 && Array.isArray(body.lines) && body.lines.length > 0;
+  if (isCatalogFromDb && body.lines) {
+    const bySlug = new Map(products.map((p) => [p.slug, p]));
+    const matched = body.lines
+      .map((l) => ({ p: bySlug.get(l.slug), qty: Math.max(1, Math.floor(Number(l.qty) || 0)) }))
+      .filter((x): x is { p: NonNullable<typeof x.p>; qty: number } => Boolean(x.p));
+    const sub = matched.reduce((sum, x) => sum + x.p.price * x.qty, 0);
+    if (sub > 0) {
+      const fee = calcDeliveryFee(matched, sub, brand.delivery);
+      let couponOff = 0;
+      const code = body.couponCode?.trim().toUpperCase();
+      if (code) {
+        const { data: cp } = await sb
+          .from("coupons")
+          .select("discount_type,discount_value,min_order,active")
+          .eq("code", code)
+          .eq("active", true)
+          .maybeSingle();
+        if (cp && sub >= Number(cp.min_order ?? 0)) {
+          couponOff =
+            cp.discount_type === "percent"
+              ? Math.round((sub * Number(cp.discount_value)) / 100)
+              : Number(cp.discount_value);
+          couponOff = Math.min(sub, Math.max(0, couponOff));
+        }
+      }
+      amountInr = Math.max(1, sub - couponOff + fee);
+    }
+  }
+
   if (!Number.isFinite(amountInr) || amountInr <= 0) {
     return NextResponse.json({ error: "Invalid order amount." }, { status: 400 });
   }

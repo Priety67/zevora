@@ -29,7 +29,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             val ks = file("zevora-release.jks")
             if (ks.exists()) {
                 signingConfig = signingConfigs.getByName("release")

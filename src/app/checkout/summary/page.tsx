@@ -124,7 +124,11 @@ export default function CheckoutSummaryPage() {
       const res = await fetch("/api/checkout/razorpay/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: finalTotal }),
+        body: JSON.stringify({
+          amount: finalTotal,
+          lines: t.lines.map((l) => ({ slug: l.slug, qty: l.qty })),
+          couponCode: appliedCoupon?.code,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
