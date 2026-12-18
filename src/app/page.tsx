@@ -24,7 +24,8 @@ export default async function Home() {
   return (
     <>
       <PushPrompt variant="banner" />
-      {banners.length > 0 ? <BannerSlider banners={banners} /> : <SeasonHero />}
+      <SeasonHero />
+      {banners.length > 0 && <BannerSlider banners={banners} />}
       <div className="overflow-hidden border-y border-ink/10 bg-ink py-4 text-white" aria-hidden>
         <div className="marquee flex w-max whitespace-nowrap font-display text-2xl font-bold">{[0, 1].map((n) => <span key={n} className="px-4">{word.repeat(4)}</span>)}</div>
       </div>

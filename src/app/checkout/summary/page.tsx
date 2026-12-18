@@ -50,6 +50,7 @@ export default function CheckoutSummaryPage() {
   const { clear } = useStore();
   const [addr, setAddr] = useState<Record<string, string> | null>(null);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+  const [userEmail, setUserEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [payErr, setPayErr] = useState("");
   const [cancelled, setCancelled] = useState(false);
@@ -72,8 +73,14 @@ export default function CheckoutSummaryPage() {
     }
 
     const sb = supabaseBrowser();
-    sb.auth.getUser().then(({ data }) => setLoggedIn(Boolean(data.user)));
-    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setLoggedIn(Boolean(s?.user)));
+    sb.auth.getUser().then(({ data }) => {
+      setLoggedIn(Boolean(data.user));
+      if (data.user?.email) setUserEmail(data.user.email);
+    });
+    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => {
+      setLoggedIn(Boolean(s?.user));
+      if (s?.user?.email) setUserEmail(s.user.email);
+    });
     return () => sub.subscription.unsubscribe();
   }, [router]);
 
@@ -151,8 +158,7 @@ export default function CheckoutSummaryPage() {
         name: "Zevora",
         description: `Order (${t.lines.length} item${t.lines.length > 1 ? "s" : ""})`,
         order_id: data.order_id,
-        prefill: { name: addr.name, contact: addr.phone },
-        method: { upi: true, card: true, netbanking: true, wallet: true, emi: true, paylater: true },
+        prefill: { name: addr.name, contact: addr.phone, ...(userEmail ? { email: userEmail } : {}) },
         modal: {
           ondismiss: () => {
             setLoading(false);
