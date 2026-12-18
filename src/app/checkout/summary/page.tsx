@@ -160,6 +160,7 @@ export default function CheckoutSummaryPage() {
         amount: data.amount,
         currency: data.currency,
         name: "Zevora",
+        image: "https://zevoraclothes.shop/logo.jpg",
         description: `Order (${t.lines.length} item${t.lines.length > 1 ? "s" : ""})`,
         order_id: data.order_id,
         prefill: { name: addr.name, contact: addr.phone, ...(userEmail ? { email: userEmail } : {}) },
