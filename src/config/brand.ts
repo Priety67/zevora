@@ -4,7 +4,7 @@ export const brand = {
   tagline: "Style Without Season",
   description: "Trending clothing for men, women and kids, for every season.",
   termsVersion: "2026-11-21", // bump when Terms change
-  contact: { email: "", phone: "", hours: "" }, // fill these in; the Contact page shows what is set
+  contact: { email: "support@zevoraclothes.shop", phone: "+91 9288685064", hours: "Mon–Sat, 10 AM – 7 PM IST" }, // fill these in; the Contact page shows what is set
   site: process.env.NEXT_PUBLIC_SITE_URL || "https://zevoraclothes.shop",
   // Business rules quoted in the policy pages. Change them here and every page updates.
   policy: { dispatch: "1-3 business days", delivery: "3-7 business days", returnDays: 7, refund: "5-7 business days", jurisdiction: "India" },
