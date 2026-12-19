@@ -5,8 +5,8 @@
 html { scroll-behavior: smooth; }
 body { @apply bg-fog font-body text-ink antialiased; overflow-x: hidden; }
 @media (max-width: 767px) {
-  h1.font-display { font-size: 1.65rem !important; line-height: 1.15 !important; }
-  h2.font-display { font-size: 1.3rem !important; line-height: 1.2 !important; }
+  h1.font-display { font-size: 1.35rem !important; line-height: 1.2 !important; }
+  h2.font-display { font-size: 1.15rem !important; line-height: 1.25 !important; }
 }
 :focus-visible { outline: 2px solid rgb(var(--season)); outline-offset: 3px; }
 .season-shift { transition: background-color .8s ease, color .8s ease; }
