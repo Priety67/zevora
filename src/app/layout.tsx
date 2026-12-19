@@ -21,14 +21,16 @@ export const metadata: Metadata = {
   description: "Shop Zevora Clothes official online store for Men, Women & Kids. Winter hoodies, summer dresses, monsoon jackets, oversized tees & exclusive Zevora discount coupons across India.",
   keywords: [
     "Zevora", "Zevora Clothes", "zevoraclothes", "zevoraclothes.shop",
+    "trending clothes", "trending clothes India", "trending winter",
+    "winter jacket", "winter jacket for men", "puffer jacket", "fleece hoodie",
+    "oversized t-shirt India", "summer dresses women", "monsoon rain jacket",
+    "kids winter wear", "online clothing store India",
     "Zevora discount coupon", "Zevora clothes coupon", "Zevora official store",
-    "Zevora men clothing", "Zevora women fashion", "Zevora kids wear",
-    "oversized tees India", "winter hoodies India",
   ],
   icons: {
-    icon: [{ url: "/logo.jpg", type: "image/jpeg" }],
-    apple: [{ url: "/logo.jpg", type: "image/jpeg" }],
-    shortcut: ["/logo.jpg"],
+    icon: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    shortcut: ["/icon-192.png"],
   },
   openGraph: {
     type: "website",

@@ -108,4 +108,28 @@ export const posts: Post[] = [
     ],
     links: [["Download Zevora App", "/download"], ["Track your order", "/track-order"]],
   },
+  {
+    slug: "trending-winter-jackets-and-hoodies-india",
+    title: "Trending Winter Jackets & Fleece Hoodies in India (2026 Guide)",
+    description: "Discover trending winter clothes, men's solid puffer jackets, fleece hoodies, and warm winter wear online at Zevora Clothes.",
+    date: "2026-12-19",
+    mins: 3,
+    sections: [
+      { h: "Top Trending Winter Jackets for Men & Women", p: ["Lightweight quilted puffer jackets and 240 GSM fleece hoodies lead trending winter fashion across India because they lock in warmth without feeling heavy."] },
+      { h: "Shop Trending Winter Wear at Zevora", p: ["Explore solid puffer jackets, knit sweaters, and kids thermal sets with free delivery above Rs. 1999 on zevoraclothes.shop."] },
+    ],
+    links: [["Shop Winter Collection", "/collections/winter"], ["View Trending", "/trending"]],
+  },
+  {
+    slug: "trending-clothes-online-india-streetwear-guide",
+    title: "Trending Clothes Online in India: Streetwear, Tees & Dresses",
+    description: "Shop trending clothes in India — oversized heavy tees, cargo & wide-leg trousers, flowy midi dresses, and everyday essentials.",
+    date: "2026-12-19",
+    mins: 3,
+    sections: [
+      { h: "What's Trending Now in Indian Streetwear", p: ["Relaxed oversized t-shirts, neutral wide-leg trousers, and all-season layering pieces are dominating Gen Z & millennial wardrobes."] },
+      { h: "Why Shop Trending Clothes at Zevora", p: ["Every Zevora piece is crafted for comfort, durability, and easy styling across winter, summer, and monsoon."] },
+    ],
+    links: [["Shop Trending Clothes", "/trending"], ["Shop All", "/shop"]],
+  },
 ];
