@@ -4,6 +4,10 @@
 :root { --season: 86 130 186; --season-soft: 226 236 247; }
 html { scroll-behavior: smooth; }
 body { @apply bg-fog font-body text-ink antialiased; overflow-x: hidden; }
+@media (max-width: 767px) {
+  h1.font-display { font-size: 1.65rem !important; line-height: 1.15 !important; }
+  h2.font-display { font-size: 1.3rem !important; line-height: 1.2 !important; }
+}
 :focus-visible { outline: 2px solid rgb(var(--season)); outline-offset: 3px; }
 .season-shift { transition: background-color .8s ease, color .8s ease; }
 .field { @apply w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-sm outline-none focus:border-ink; }
